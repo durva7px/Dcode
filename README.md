@@ -9,7 +9,10 @@ run and compare them separately. This `main` branch always holds the code of the
 **latest stage** (currently [stage 3](#stage-3-skills-a-browser-and-a-second-provider)),
 with this overview as its README.
 
-<img width="902" height="622" alt="dcode running in a terminal" src="https://github.com/user-attachments/assets/f42ea1c4-0011-4277-abbf-0381c8739cc7" />
+<!-- <img width="902" height="622" alt="dcode running in a terminal" src="https://github.com/user-attachments/assets/f42ea1c4-0011-4277-abbf-0381c8739cc7" /> -->
+<img width="1917" height="556" alt="image" src="https://github.com/user-attachments/assets/b191579b-0892-49c4-b45a-0d6ece08bf74" />
+<img width="1907" height="956" alt="image" src="https://github.com/user-attachments/assets/1bde3f61-7e4a-4caa-b116-eea3841a50ae" />
+<img width="1900" height="370" alt="image" src="https://github.com/user-attachments/assets/31ff01f4-6c2a-4843-8e44-b19d10a19724" />
 
 ## Stages
 
