@@ -7,12 +7,39 @@ skills, drives a browser and talks to more than one model provider.
 Every stage lives on its own branch with its own code and README, so you can read,
 run and compare them separately. This `main` branch always holds the code of the
 **latest stage** (currently [stage 3](#stage-3-skills-a-browser-and-a-second-provider)),
-with this overview as its README.
+plus the [v1.1 additions](#whats-new-in-v11), with this overview as its README.
 
-<!-- <img width="902" height="622" alt="dcode running in a terminal" src="https://github.com/user-attachments/assets/f42ea1c4-0011-4277-abbf-0381c8739cc7" /> -->
-<img width="1917" height="556" alt="image" src="https://github.com/user-attachments/assets/b191579b-0892-49c4-b45a-0d6ece08bf74" />
-<img width="1907" height="956" alt="image" src="https://github.com/user-attachments/assets/1bde3f61-7e4a-4caa-b116-eea3841a50ae" />
-<img width="1900" height="370" alt="image" src="https://github.com/user-attachments/assets/31ff01f4-6c2a-4843-8e44-b19d10a19724" />
+<p align="center">
+  <img src="assets/dcode-demo.gif" alt="dcode demo: starting dcode, asking who it is, and asking when context.py was last used" width="900" />
+</p>
+
+<details>
+<summary>More screenshots</summary>
+
+<img width="1917" height="556" alt="dcode screenshot" src="https://github.com/user-attachments/assets/b191579b-0892-49c4-b45a-0d6ece08bf74" />
+<img width="1907" height="956" alt="dcode screenshot" src="https://github.com/user-attachments/assets/1bde3f61-7e4a-4caa-b116-eea3841a50ae" />
+<img width="1900" height="370" alt="dcode screenshot" src="https://github.com/user-attachments/assets/31ff01f4-6c2a-4843-8e44-b19d10a19724" />
+
+</details>
+
+## What's new in v1.1
+
+- **Chat history**: every session is saved as a Markdown file in `chat-history/`, named
+  by the time it started (for example `2026-12-03_18-10-00.md`). Each file holds your
+  messages, dcode's replies and a one-line note of every tool call. Tool output isn't
+  saved. `/clear` starts a new file, and a session with no messages doesn't create one.
+  The logger lives in [chatlog.py](chatlog.py); if a write fails, dcode keeps running.
+- **Private by default**: everything in `chat-history/` is ignored by git, so your chats
+  are never committed. Only an empty `.gitkeep` is tracked, so the folder is there when
+  you clone the repo.
+- **Timings**: in the chat history, each of dcode's replies shows how long the model took
+  to generate it, and each task (one of your messages plus all the work dcode does for it)
+  ends with a summary line: total time, number of responses, time spent generating and
+  number of tool calls. Failed and interrupted tasks are marked as such.
+- **Tests**: `python -m unittest` runs the tests in [tests/](tests/). They need no API key
+  and no extra packages.
+- **A `dcode` command**: start dcode in any folder by typing `dcode`. See
+  [Use dcode from any folder](#use-dcode-from-any-folder).
 
 ## Stages
 
@@ -84,15 +111,52 @@ or on GitHub, for example
 Each stage's README has its own requirements, setup and usage, so follow the README on
 the branch you're on.
 
-## Quick start (latest stage)
+## Setup
+
+### 1. Requirements
+
+- [Python 3.13 or newer](https://www.python.org/downloads/) and [Git](https://git-scm.com/)
+- An API key from [OpenRouter](https://openrouter.ai/keys) or [Anthropic](https://console.anthropic.com/)
+- Optional: [uv](https://docs.astral.sh/uv/), a faster way to install the dependencies
+- Optional: [ego-browser](https://lite.ego.app/), only needed for the `browser` tool. Everything else
+  works without it.
+
+### 2. Clone and install
 
 ```bash
 git clone https://github.com/durva7px/Dcode.git
 cd Dcode
-uv sync                  # or: python -m venv .venv, activate it, pip install -r requirements.txt
 ```
 
-Create a `.env` file with your provider and key, for example:
+Then install the dependencies into a virtual environment in `.venv`, either with uv:
+
+```bash
+uv sync
+```
+
+or with plain Python:
+
+```bash
+python -m venv .venv
+
+# activate it: Windows
+.venv\Scripts\activate
+# activate it: macOS / Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+### 3. Add your API key
+
+Copy the example settings file to `.env`:
+
+```bash
+copy .env.example .env    # Windows Command Prompt
+cp .env.example .env      # macOS, Linux, Git Bash or PowerShell
+```
+
+Then open `.env` and fill in one provider. For [OpenRouter](https://openrouter.ai/) (any model):
 
 ```env
 PROVIDER=openrouter
@@ -101,9 +165,115 @@ OPENROUTER_API_KEY=your-key-here
 MODEL=openai/gpt-4o-mini
 ```
 
-Then run `python agent.py` (or `uv run agent.py`) from the project folder. For the
-Anthropic setup and every other option, see the
-[Stage 3 README](https://github.com/durva7px/Dcode/blob/stage-03/README.md#setup).
+or for [Anthropic](https://www.anthropic.com/api) (Claude, called directly):
+
+```env
+PROVIDER=anthropic
+ANTHROPIC_API_KEY=your-key-here
+MODEL=claude-opus-5-5
+```
+
+`.env` is ignored by git, so your key is never committed. [.env.example](.env.example) also
+lists the optional settings (`EFFORT`, `MAX_TOKENS`, `MAX_RETRIES`). For more on each
+provider, see the [Stage 3 README](https://github.com/durva7px/Dcode/blob/stage-03/README.md#setup).
+
+### 4. Run it
+
+With the virtual environment active:
+
+```bash
+python agent.py    # or: uv run agent.py
+```
+
+Type a request at the prompt. `/help` lists the commands: `/usage` shows token usage,
+`/clear` starts a new conversation and `/exit` quits. Your sessions are saved in
+`chat-history/` (see [v1.1](#whats-new-in-v11)).
+
+dcode works on the folder you start it from: that's where its `bash` and `read_file` tools
+run. Started as above, that's the dcode folder itself. To point it at your own projects,
+set up the [`dcode` command](#use-dcode-from-any-folder).
+
+### 5. Run the tests (optional)
+
+```bash
+python -m unittest
+```
+
+The tests use a fake model and a fake clock, so they need no API key, make no API calls
+and finish in under a second.
+
+## Use dcode from any folder
+
+Once it's set up, you can open a terminal in any project and type `dcode` to work on it:
+
+```bash
+cd path/to/your-project
+dcode
+```
+
+The `dcode` command is a tiny launcher script in a folder on your `PATH`. It runs
+`agent.py` with the Python in dcode's own `.venv`, so you don't have to activate anything.
+Finish the [Setup](#setup) steps first.
+
+### Windows
+
+1. Create the folder `%USERPROFILE%\.local\bin` (for example `C:\Users\you\.local\bin`).
+2. In it, create a file named `dcode.cmd` with these two lines. Replace `C:\path\to\Dcode`
+   with the folder you cloned the repo into, and keep the quotes so paths with spaces work:
+
+   ```bat
+   @echo off
+   "C:\path\to\Dcode\.venv\Scripts\python.exe" "C:\path\to\Dcode\agent.py" %*
+   ```
+
+3. Add the folder to your user `PATH`. In PowerShell:
+
+   ```powershell
+   $bin = "$env:USERPROFILE\.local\bin"
+   $path = [Environment]::GetEnvironmentVariable("Path", "User")
+   if (($path -split ";") -notcontains $bin) {
+       [Environment]::SetEnvironmentVariable("Path", "$path;$bin", "User")
+   }
+   ```
+
+   Or add it by hand: search Windows for **Edit environment variables for your account**,
+   select `Path`, click **Edit**, then **New**. Don't use `setx PATH ...`: it cuts long
+   paths off at 1024 characters.
+
+4. Open a **new** terminal (open ones don't see the change) and check with `where dcode`.
+
+### macOS and Linux
+
+1. Create the launcher. Replace `/path/to/Dcode` with the folder you cloned the repo into:
+
+   ```bash
+   mkdir -p ~/.local/bin
+   cat > ~/.local/bin/dcode <<'EOF'
+   #!/bin/sh
+   exec "/path/to/Dcode/.venv/bin/python" "/path/to/Dcode/agent.py" "$@"
+   EOF
+   chmod +x ~/.local/bin/dcode
+   ```
+
+2. Make sure `~/.local/bin` is on your `PATH`. Many Linux systems include it already. If
+   `which dcode` finds nothing in a new terminal, add this line to `~/.zshrc` (macOS) or
+   `~/.bashrc` (Linux), then open a new terminal:
+
+   ```bash
+   export PATH="$HOME/.local/bin:$PATH"
+   ```
+
+### Good to know
+
+- **One `.env` for everything**: dcode reads the `.env` in its own folder, wherever you
+  start it, so you set your key once.
+- **Chat history** is always saved in dcode's own `chat-history/` folder, never in your project.
+- **Skills** load from `.agents/skills` in the folder you start dcode in, and from
+  `~/.agents/skills` in your home folder.
+- **Prompt history** (the up arrow) is kept in `~/.dcode_history` and shared by all projects.
+- **Updating**: run `git pull` in the dcode folder, then `uv sync` or
+  `pip install -r requirements.txt` if the dependencies changed. The launcher keeps working.
+- **Moved the dcode folder?** Update the paths in the launcher.
 
 ## How the branches work
 
