@@ -6,8 +6,8 @@ skills, drives a browser and talks to more than one model provider.
 
 Every stage lives on its own branch with its own code and README, so you can read,
 run and compare them separately. This `main` branch always holds the code of the
-**latest stage** (currently [stage 3](#stage-3-skills-a-browser-and-a-second-provider)),
-plus the [v1.1 additions](#whats-new-in-v11), with this overview as its README.
+**latest stage** (currently [stage 4](#stage-4-chat-history-timings-and-a-dcode-command)),
+with this overview as its README.
 
 <p align="center">
   <img src="assets/dcode-demo.gif" alt="dcode demo: starting dcode, asking who it is, and asking when context.py was last used" width="900" />
@@ -22,25 +22,6 @@ plus the [v1.1 additions](#whats-new-in-v11), with this overview as its README.
 
 </details>
 
-## What's new in v1.1
-
-- **Chat history**: every session is saved as a Markdown file in `chat-history/`, named
-  by the time it started (for example `2026-12-03_18-10-00.md`). Each file holds your
-  messages, dcode's replies and a one-line note of every tool call. Tool output isn't
-  saved. `/clear` starts a new file, and a session with no messages doesn't create one.
-  The logger lives in [chatlog.py](chatlog.py); if a write fails, dcode keeps running.
-- **Private by default**: everything in `chat-history/` is ignored by git, so your chats
-  are never committed. Only an empty `.gitkeep` is tracked, so the folder is there when
-  you clone the repo.
-- **Timings**: in the chat history, each of dcode's replies shows how long the model took
-  to generate it, and each task (one of your messages plus all the work dcode does for it)
-  ends with a summary line: total time, number of responses, time spent generating and
-  number of tool calls. Failed and interrupted tasks are marked as such.
-- **Tests**: `python -m unittest` runs the tests in [tests/](tests/). They need no API key
-  and no extra packages.
-- **A `dcode` command**: start dcode in any folder by typing `dcode`. See
-  [Use dcode from any folder](#use-dcode-from-any-folder).
-
 ## Stages
 
 | Stage | Branch | What it adds | README |
@@ -48,6 +29,7 @@ plus the [v1.1 additions](#whats-new-in-v11), with this overview as its README.
 | 1 | [`stage-01`](https://github.com/durva7px/Dcode/tree/stage-01) | One prompt to a model through OpenRouter, with token usage | [Stage 1 README](https://github.com/durva7px/Dcode/blob/stage-01/README.md) |
 | 2 | [`stage-02`](https://github.com/durva7px/Dcode/tree/stage-02) | Tools, the agent loop, and an interactive terminal UI | [Stage 2 README](https://github.com/durva7px/Dcode/blob/stage-02/README.md) |
 | 3 | [`stage-03`](https://github.com/durva7px/Dcode/tree/stage-03) | Skills, a browser tool, Anthropic as a second provider, retries | [Stage 3 README](https://github.com/durva7px/Dcode/blob/stage-03/README.md) |
+| 4 | [`stage-04`](https://github.com/durva7px/Dcode/tree/stage-04) | Chat history, response and task timings, tests, a `dcode` command | [Stage 4 README](https://github.com/durva7px/Dcode/blob/stage-04/README.md) |
 
 ### Stage 1: a basic chat call
 
@@ -82,6 +64,26 @@ tool errors back to the model, and keeping the history valid when a turn is inte
 
 You'll learn: progressive disclosure, hiding two different API formats behind one
 interface, prompt caching, and why an agent's history should only ever grow.
+
+### Stage 4: chat history, timings and a `dcode` command
+
+- **Chat history**: every session is saved as a Markdown file in `chat-history/`, named
+  by the time it started. Each file holds your messages, dcode's replies and a one-line
+  note of every tool call (tool output isn't saved). `/clear` starts a new file, and
+  everything in `chat-history/` is ignored by git, so your chats are never committed.
+- **Timings**: each reply in the chat history shows how long the model took to generate
+  it, and each task (one of your messages plus all the work dcode does for it) ends with
+  a summary line: total time, responses, time spent generating and tool calls. Failed
+  and interrupted tasks are marked as such.
+- **Tests**: `python -m unittest` runs unit tests for the chat history and the timings,
+  with a fake model and a fake clock. No API key or extra packages needed.
+- **A `dcode` command**: start dcode in any folder by typing `dcode` (see
+  [Use dcode from any folder](#use-dcode-from-any-folder)).
+- **Easier setup**: a `.env.example` to copy, and setup steps for Windows, macOS and Linux.
+
+You'll learn: logging an agent without letting the log break it, measuring where an
+agent's time goes, testing an agent loop with a fake model and a fake clock, and turning
+a Python script into a command you can run from anywhere.
 
 ## Getting a stage
 
@@ -175,7 +177,7 @@ MODEL=claude-opus-5-5
 
 `.env` is ignored by git, so your key is never committed. [.env.example](.env.example) also
 lists the optional settings (`EFFORT`, `MAX_TOKENS`, `MAX_RETRIES`). For more on each
-provider, see the [Stage 3 README](https://github.com/durva7px/Dcode/blob/stage-03/README.md#setup).
+provider, see the [Stage 4 README](https://github.com/durva7px/Dcode/blob/stage-04/README.md#setup).
 
 ### 4. Run it
 
@@ -187,7 +189,7 @@ python agent.py    # or: uv run agent.py
 
 Type a request at the prompt. `/help` lists the commands: `/usage` shows token usage,
 `/clear` starts a new conversation and `/exit` quits. Your sessions are saved in
-`chat-history/` (see [v1.1](#whats-new-in-v11)).
+`chat-history/` (see [stage 4](#stage-4-chat-history-timings-and-a-dcode-command)).
 
 dcode works on the folder you start it from: that's where its `bash` and `read_file` tools
 run. Started as above, that's the dcode folder itself. To point it at your own projects,
@@ -287,14 +289,14 @@ Finish the [Setup](#setup) steps first.
 1. Branch the new stage from the latest one, build it and write its README:
 
    ```bash
-   git switch -c stage-04 stage-03
+   git switch -c stage-05 stage-04
    ```
 
 2. Merge it into `main` **locally**:
 
    ```bash
    git switch main
-   git merge stage-04
+   git merge stage-05
    ```
 
 3. Add the new stage to the [Stages](#stages) table and sections above, and update
