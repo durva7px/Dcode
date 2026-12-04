@@ -42,9 +42,16 @@ def run_tool(tool_call):
 
 def run_turn(messages, totals):
     while True:
+        retries = 0
+
+        def on_retry(*args):
+            nonlocal retries
+            retries += 1
+            ui.retrying(*args)
+
         start = time.perf_counter()
         with ui.thinking():
-            reply = provider.call(messages, reminder()["content"], on_retry=ui.retrying)
+            reply = provider.call(messages, reminder()["content"], on_retry=on_retry)
         seconds = time.perf_counter() - start  # time to generate this response
         messages.append(reply.message)
 
@@ -55,6 +62,10 @@ def run_turn(messages, totals):
         if reply.text:
             ui.agent_message(reply.text)
         chatlog.agent(reply.text, seconds)
+        chatlog.request(
+            provider.name, provider.model, reply.usage, seconds, retries=retries,
+            truncated=reply.truncated, refused=reply.refused, tool_calls=len(reply.tool_calls),
+        )
         if reply.refused:
             ui.info("The model declined this request.")
         if reply.truncated:
@@ -72,7 +83,10 @@ def run_turn(messages, totals):
                 results.append((tool_call.id, "Error: the reply was cut off before this "
                                 "tool call was complete, so it was not run.", True))
             else:
-                results.append((tool_call.id, *run_tool(tool_call)))
+                tool_start = time.perf_counter()
+                result, is_error = run_tool(tool_call)
+                chatlog.tool_result(tool_call.name, time.perf_counter() - tool_start, is_error, result)
+                results.append((tool_call.id, result, is_error))
         messages.extend(provider.tool_results(results))
 
 
@@ -106,6 +120,16 @@ def main():
                 ui.info("Started a new conversation.")
             elif command == "/usage":
                 ui.session_usage(totals)
+            elif command == "/rate":
+                # /rate good|bad [note]: label the last task, so stats.py can show a success rate
+                parts = user_input.split(maxsplit=2)
+                value = parts[1].lower() if len(parts) > 1 else ""
+                if value not in ("good", "bad"):
+                    ui.info("Usage: /rate good|bad [note]")
+                elif chatlog.rate(value, parts[2] if len(parts) > 2 else ""):
+                    ui.info(f"Rated the last task {value}.")
+                else:
+                    ui.info("There's no finished task to rate yet.")
             else:
                 ui.info(f"Unknown command {command}. Type /help for commands.")
             continue
@@ -124,7 +148,7 @@ def main():
             ui.info("Interrupted. That turn was discarded.")
         except Exception as e:
             del messages[checkpoint:]
-            chatlog.task_end('failed')
+            chatlog.task_end('failed', error=type(e).__name__)
             ui.error(f"{type(e).__name__}: {e}")
 
     ui.info("Bye!")

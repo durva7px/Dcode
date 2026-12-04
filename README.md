@@ -1,4 +1,4 @@
-# Coding Agent Harness: Step 4, chat history, timings and a `dcode` command
+# Coding Agent Harness: Step 4, chat history, session stats and a `dcode` command
 
 This is a project to build a coding agent harness from scratch, one step at a time.
 
@@ -15,15 +15,19 @@ This is a project to build a coding agent harness from scratch, one step at a ti
     `chat-history/`, and kept out of git.
   - **[Timings](#timings)**: each reply in the chat history shows how long the model took
     to generate it, and each task ends with a summary of its total time.
-  - **[Tests](#tests)**: unit tests for the chat history and the timings, using a fake
-    model and a fake clock.
+  - **[Session stats](#session-stats)**: every request, tool call and task is also logged
+    as JSON, and `stats.py` turns those logs into tables of token usage, cost, task
+    outcomes and reliability per session or per model. `/rate` lets you mark tasks good or
+    bad, and `/usage` shows the cache hit rate.
+  - **[Tests](#tests)**: unit tests for the chat history, the timings and the session
+    stats, using a fake model and a fake clock.
   - **[A `dcode` command](#the-dcode-command)**: a small launcher, so you can start dcode
     in any folder by typing `dcode`.
   - **[Easier setup](#setup)**: a `.env.example` to copy, and setup steps for Windows,
     macOS and Linux.
 
-You can look back at any session, see where the time went, and use dcode on any project
-on your machine.
+You can look back at any session, see where the time and tokens went, measure how well
+the agent is doing, and use dcode on any project on your machine.
 
 ## What it does
 
@@ -42,7 +46,8 @@ on your machine.
    that request's token usage, then waits for your next prompt.
 6. All along, it writes your prompts, its replies (with how long each took), a note of each
    tool call and a summary of each task to a Markdown file in `chat-history/` (see
-   [Chat history](#chat-history)).
+   [Chat history](#chat-history)), and the same events with their numbers to a `.jsonl`
+   file next to it (see [Session stats](#session-stats)).
 
 ## Tools
 
@@ -213,6 +218,99 @@ How it's wired up in [agent.py](agent.py):
 3. When the turn is over, `main()` calls `chatlog.task_end()` with `completed`,
    `interrupted` or `failed`, which writes the summary line.
 
+## Session stats
+
+The Markdown chat history is for reading a session back. To measure token usage and how
+well the agent is doing across sessions, [chatlog.py](chatlog.py) also writes every event
+as one line of JSON to a `.jsonl` file with the same name, for example
+`chat-history/2026-12-04_15-00-21.jsonl`:
+
+```json
+{"type": "request", "time": "2026-12-04 15:00:23", "session": "2026-12-04_15-00-21", "task": 1, "provider": "anthropic", "model": "claude-opus-5-5", "prompt_tokens": 18450, "completion_tokens": 612, "cached_tokens": 17900, "reasoning_tokens": null, "seconds": 9.7, "retries": 1, "truncated": false, "refused": false, "tool_calls": 2}
+```
+
+Every event has `type`, `time` and `session`, plus `task` (its number in the session)
+while a task is running:
+
+| Event | Written when | Fields |
+|---|---|---|
+| `task_start` | You send a message | `prompt_chars` |
+| `request` | A model reply arrives | `provider`, `model`, `prompt_tokens`, `completion_tokens`, `cached_tokens`, `reasoning_tokens`, `seconds`, `retries`, `truncated`, `refused`, `tool_calls` |
+| `tool` | A tool call finishes | `name`, `seconds`, `error`, `output_chars` |
+| `task_end` | The task is over | `status`, `seconds`, `responses`, `model_seconds`, `tool_calls`, `tool_errors`, the task's token totals, and `error` (the exception type) when it failed |
+| `rating` | You run `/rate` | `task`, `value` (`good` or `bad`), `note` |
+
+The JSONL file holds numbers and tool names, not your prompts, the replies or tool
+output. Those are only in the Markdown file. Both are ignored by git.
+
+### Rating tasks
+
+Token counts and timings show how efficient the agent is, not whether it got the answer
+right. After a task, rate it:
+
+```
+/rate good
+/rate bad missed the edge case in the parser
+```
+
+The rating goes to the last task that finished. Rating a task again replaces the earlier
+rating. A few dozen ratings give you a success rate per model, which is the number to
+compare when you change models or prompts.
+
+### The stats script
+
+[stats.py](stats.py) reads every `.jsonl` file in `chat-history/` and prints three tables:
+
+```bash
+python stats.py               # one row per session
+python stats.py --by model    # one row per model, e.g. to compare two models
+python stats.py --last 10     # only the 10 most recent sessions
+```
+
+```
+Tokens and cost
+  model              requests   input   output   cached   cache %   est. cost
+ ─────────────────────────────────────────────────────────────────────────────
+  claude-haiku-5-5          9   64.0k     2.2k    38.4k       60%     $0.0040
+  claude-opus-5-5           8   60.0k     2.6k    35.2k       59%       $0.16
+  total                    17  124.0k     4.8k    73.6k       59%       $0.16
+
+Tasks
+  model              tasks   outcome   rated good   median time   req/task
+ ──────────────────────────────────────────────────────────────────────────
+  claude-haiku-5-5       4     4/0/0    1/2 (50%)         46.5s          2
+  claude-opus-5-5        4     3/1/0   2/2 (100%)         38.4s          1
+  total                  8     7/1/0    3/4 (75%)         40.8s          2
+
+Reliability
+  model              p95 reply   tool errors   retries   cut off   refused
+ ──────────────────────────────────────────────────────────────────────────
+  claude-haiku-5-5        7.9s      0/5 (0%)         2         0         0
+  claude-opus-5-5         8.5s     1/4 (25%)         4         0         0
+  total                   8.5s     1/9 (11%)         6         0         0
+```
+
+| Column | Meaning |
+|---|---|
+| `cache %` | Share of input tokens read from the prompt cache. Higher is cheaper |
+| `est. cost` | Estimated from `PRICES` in [stats.py](stats.py). A `*` means some requests used a model with no price there |
+| `outcome` | Tasks completed / interrupted / failed |
+| `rated good` | Of the tasks you rated with `/rate`, how many were good |
+| `median time`, `req/task` | Median task time, and median model requests per task |
+| `p95 reply` | 95% of model replies arrived within this time |
+| `tool errors` | Tool calls that returned an error |
+| `retries`, `cut off`, `refused` | Retried API errors, replies cut off at `MAX_TOKENS`, and replies the model declined |
+
+About the cost estimate:
+
+- `PRICES` has the current Claude models. Add the models you use, in US dollars per
+  million tokens: `(input, output, cache read)`. Models whose ID ends in `:free` cost $0.
+- Cache writes are counted as normal input, so Anthropic costs come out slightly low.
+  OpenRouter's Activity page and the Anthropic Console show the exact cost.
+
+Sessions from before this was added only have a Markdown file, so they don't appear in
+the stats.
+
 ## Tests
 
 The tests are in [tests/](tests) and use Python's built-in `unittest`, so there's nothing
@@ -226,6 +324,9 @@ python -m unittest    # or: uv run python -m unittest
 |---|---|
 | [tests/test_chatlog.py](tests/test_chatlog.py) | The chat history on its own: time formats, reply headings, task summaries, failed and interrupted tasks, `/clear`, and that a failed write never raises |
 | [tests/test_agent_timing.py](tests/test_agent_timing.py) | The real `run_turn()` and `main()` from [agent.py](agent.py): every response and task is timed and labelled correctly, and slash commands aren't timed |
+| [tests/test_session_events.py](tests/test_session_events.py) | The `.jsonl` events: what each one records, task numbering, ratings, and that the agent logs usage, retries, tool errors, failures and `/rate` correctly |
+| [tests/test_stats.py](tests/test_stats.py) | [stats.py](stats.py): cost estimates, percentiles, the summary numbers, grouping by session or model, and reading the log files |
+| [tests/test_ui_usage.py](tests/test_ui_usage.py) | The cache hit rate in the `/usage` table |
 
 They need no API key and no network connection:
 
@@ -248,10 +349,11 @@ swap in a fake `llm` module before importing [agent.py](agent.py).
 | [skills.py](skills.py) | Finds `SKILL.md` files, builds the skills list for the system prompt, and implements `read_skill` |
 | [.agents/skills/](.agents/skills) | Project skills |
 | [ui.py](ui.py) | Terminal UI: prompt, spinner, tool panels, Markdown replies, usage (built on `rich` and `prompt_toolkit`) |
-| [chatlog.py](chatlog.py) | Saves each session to `chat-history/`, with response and task [timings](#timings) |
-| [tests/](tests) | Unit tests for the chat history and the timings (see [Tests](#tests)) |
+| [chatlog.py](chatlog.py) | Saves each session to `chat-history/`, with response and task [timings](#timings), and logs its [events](#session-stats) as JSON |
+| [stats.py](stats.py) | Summarises the JSON logs into tables of token usage, cost, task outcomes and reliability (see [Session stats](#session-stats)) |
+| [tests/](tests) | Unit tests for the chat history, the timings and the session stats (see [Tests](#tests)) |
 | [.env.example](.env.example) | Template for your `.env` settings |
-| `chat-history/` | Your saved sessions. Ignored by git, except an empty `.gitkeep` |
+| `chat-history/` | Your saved sessions (`.md`) and their events (`.jsonl`). Ignored by git, except an empty `.gitkeep` |
 
 ## Requirements
 
@@ -412,7 +514,8 @@ This opens an interactive session:
 |---|---|
 | `/help` | List commands |
 | `/clear` | Start a new conversation and a new chat history file |
-| `/usage` | Show token totals for the session |
+| `/usage` | Show token totals and the cache hit rate for the session |
+| `/rate good\|bad [note]` | Rate the last task, for [session stats](#rating-tasks) |
 | `/exit` | Quit (Ctrl+D also works) |
 
 Press **Ctrl+C** while the agent is working to stop that turn. The interrupted turn is
@@ -555,7 +658,11 @@ already run and read, and can decide what to do next.
   tool) are sent back to the model to deal with. API errors are retried only when
   waiting can help (see [Retries](#retries)).
 - **Chat histories are never cleaned up.** `chat-history/` grows with every session.
-  Delete old files by hand.
+  Delete old files by hand (both the `.md` and the `.jsonl`).
+- **Costs are estimates.** They depend on the prices in `PRICES`, which you keep up to
+  date, and they count cache writes as normal input.
+- **Success needs your ratings.** Nothing checks whether an answer was right unless you
+  `/rate` it.
 - **Two conversations in the same second share a file.** Files are named to the second,
   so a `/clear` followed by a message in the same second adds to the previous file.
 - **Timings are only in the chat history.** The terminal doesn't show them yet.
@@ -582,6 +689,8 @@ Done:
 - Step 4
   - [x] Save each session to a Markdown chat history, kept out of git
   - [x] Time each response and each task
+  - [x] Log every request, tool call and task as JSON, and summarise them with `stats.py`
+  - [x] Rate tasks with `/rate`, and show the cache hit rate in `/usage`
   - [x] Unit tests with a fake model and a fake clock
   - [x] A `dcode` command to start dcode in any folder
   - [x] A `.env.example` and setup steps for Windows, macOS and Linux

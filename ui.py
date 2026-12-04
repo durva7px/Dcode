@@ -49,6 +49,7 @@ COMMANDS = {
     "/help": "Show this help",
     "/clear": "Start a new conversation",
     "/usage": "Show token usage for this session",
+    "/rate": "Rate the last task: /rate good|bad [note]",
     "/exit": "Quit dcode",
 }
 
@@ -188,6 +189,13 @@ def _fmt(n):
     return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
 
 
+def _percent(part, whole):
+    # part as a share of whole, e.g. 42 of 50 -> "84.0%"; a dash when there is nothing to divide by
+    if not whole:
+        return "–"
+    return f"{part / whole:.1%}"
+
+
 def turn_usage(usage):
     console.print(
         Text.assemble(
@@ -215,6 +223,9 @@ def session_usage(totals):
     table.add_row("input tokens", f"{totals['prompt_tokens']:,}")
     table.add_row("output tokens", f"{totals['completion_tokens']:,}")
     table.add_row("cached tokens", f"{totals['cached_tokens']:,}")
+    # both providers count cached tokens as part of the input, so this is the share
+    # of all input tokens that were read from the prompt cache
+    table.add_row("cache hit rate", _percent(totals['cached_tokens'], totals['prompt_tokens']))
     console.print()
     console.print(table)
 
