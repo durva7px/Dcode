@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import stats
+from dcode import stats
 
 
 def request(session='s1', task=1, model='claude-opus-5-5', prompt=1000, completion=100,

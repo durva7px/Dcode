@@ -7,13 +7,14 @@ import anthropic
 import openai
 from dotenv import load_dotenv
 
-from skills import skills_prompt
-from tools import TOOL_SCHEMAS
+from .paths import ENV_FILE
+from .skills import skills_prompt
+from .tools import TOOL_SCHEMAS
 
-# load environment variables from .env
-load_dotenv()
 
-SYSTEM_PROMPT = f"""You are a coding agent working in the user's project folder.
+def system_prompt():
+    # built when a provider is made, so the skills list matches the folder dcode runs in
+    return f"""You are a coding agent working in the user's project folder.
 Use the bash tool to explore and run commands, and read_file to read files.
 For anything that needs a web browser, use the browser tool (ego-browser).
 Once you have explored enough, answer the user.
@@ -22,11 +23,7 @@ Available skills (call read_skill to load one before doing a matching task):
 {skills_prompt()}
 """
 
-PROVIDER = os.getenv("PROVIDER", "openrouter").lower()
-MODEL = os.getenv("MODEL")
-EFFORT = os.getenv("EFFORT")  # anthropic only: low | medium | high | xhigh | max
 
-MAX_RETRIES = int(os.getenv("MAX_RETRIES", "5"))
 MAX_WAIT = 8  # seconds
 
 # errors that can pass if we wait: rate limits, timeouts, dropped connections, 5xx.
@@ -73,15 +70,16 @@ def _retry_wait(error, attempt):
 
 def with_retries(request, on_retry=None):
     # on_retry(error, wait, attempt, max_retries) is called before each wait, so the UI can show it
-    for attempt in range(MAX_RETRIES + 1):
+    max_retries = int(os.getenv("MAX_RETRIES", "5"))
+    for attempt in range(max_retries + 1):
         try:
             return request()
         except RETRYABLE as e:
-            if attempt == MAX_RETRIES:
+            if attempt == max_retries:
                 raise
             wait = _retry_wait(e, attempt)
             if on_retry:
-                on_retry(e, wait, attempt + 1, MAX_RETRIES)
+                on_retry(e, wait, attempt + 1, max_retries)
             time.sleep(wait)
 
 
@@ -98,9 +96,10 @@ class OpenRouterProvider:
         )
         self.model = model
         self.max_tokens = int(os.getenv("MAX_TOKENS", "1000"))
+        self.system = system_prompt()
 
     def new_conversation(self):
-        return [{"role": "system", "content": SYSTEM_PROMPT}]
+        return [{"role": "system", "content": self.system}]
 
     def user_message(self, text):
         return {"role": "user", "content": text}
@@ -157,6 +156,8 @@ class AnthropicProvider:
         self.model = model or "claude-opus-5-5"
         # Claude's thinking counts towards max_tokens, so it needs more room
         self.max_tokens = int(os.getenv("MAX_TOKENS", "16000"))
+        self.effort = os.getenv("EFFORT")  # low | medium | high | xhigh | max
+        self.system = system_prompt()
         self.tools = [
             {
                 "name": t["function"]["name"],
@@ -181,13 +182,13 @@ class AnthropicProvider:
         kwargs = {
             "model": self.model,
             "max_tokens": self.max_tokens,
-            "system": SYSTEM_PROMPT,
+            "system": self.system,
             "messages": messages,
             "tools": self.tools,
             "cache_control": {"type": "ephemeral"},  # cache the history for the next request
         }
-        if EFFORT:
-            kwargs["output_config"] = {"effort": EFFORT}
+        if self.effort:
+            kwargs["output_config"] = {"effort": self.effort}
 
         if self.model in self.FALLBACK_MODELS:
             create = self.client.beta.messages.create
@@ -236,11 +237,12 @@ class AnthropicProvider:
 
 
 def make_provider():
-    if PROVIDER == "anthropic":
-        return AnthropicProvider(MODEL)
-    if PROVIDER == "openrouter":
-        return OpenRouterProvider(MODEL)
-    raise SystemExit(f"Unknown PROVIDER '{PROVIDER}' in .env (use openrouter or anthropic)")
-
-
-provider = make_provider()
+    # .env lives in the cloned repo, not in the folder dcode was started in
+    load_dotenv(ENV_FILE)
+    name = os.getenv("PROVIDER", "openrouter").lower()
+    model = os.getenv("MODEL")
+    if name == "anthropic":
+        return AnthropicProvider(model)
+    if name == "openrouter":
+        return OpenRouterProvider(model)
+    raise SystemExit(f"Unknown PROVIDER '{name}' in .env (use openrouter or anthropic)")

@@ -9,9 +9,9 @@
 import json
 import time
 from datetime import datetime
-from pathlib import Path
 
-CHAT_DIR = Path(__file__).resolve().parent / 'chat-history'
+from .paths import CHAT_DIR
+
 MAX_ARG_CHARS = 500
 TOKEN_KEYS = ('prompt_tokens', 'completion_tokens', 'cached_tokens')
 

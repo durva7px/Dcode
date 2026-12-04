@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import chatlog
+from dcode import chatlog
 
 
 class FakeClock:

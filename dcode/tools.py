@@ -1,8 +1,8 @@
 import json
 import subprocess
 
-from skills import read_skill
-from context import note_read
+from .skills import read_skill
+from .context import note_read
 
 # from . import history
 # from . import sandbox

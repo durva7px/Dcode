@@ -1,11 +1,14 @@
 import json
 import time
 
-import ui
-from llm import provider
-from tools import TOOLS
-from context import reminder
-from chatlog import log as chatlog
+from . import ui
+from .llm import make_provider
+from .tools import TOOLS
+from .context import reminder
+from .chatlog import log as chatlog
+
+# made in main(), not at import, so importing agent needs no .env or API key
+provider = None
 
 
 def new_conversation():
@@ -91,6 +94,9 @@ def run_turn(messages, totals):
 
 
 def main():
+    global provider
+    if provider is None:
+        provider = make_provider()
     session = ui.make_prompt_session()
     messages = new_conversation()
     totals = {"requests": 0, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0}
@@ -152,7 +158,3 @@ def main():
             ui.error(f"{type(e).__name__}: {e}")
 
     ui.info("Bye!")
-
-
-if __name__ == "__main__":
-    main()

@@ -1,21 +1,20 @@
 # Summarise token usage and agent performance from the .jsonl session logs
 # that chatlog.py writes to chat-history/.
 #
-#   python stats.py               one row per session
-#   python stats.py --by model    one row per model
-#   python stats.py --last 10     only the 10 most recent sessions
+#   dcode stats               one row per session
+#   dcode stats --by model    one row per model
+#   dcode stats --last 10     only the 10 most recent sessions
 import argparse
 import json
 import math
 import statistics
 from collections import defaultdict
-from pathlib import Path
 
 from rich import box
 from rich.console import Console
 from rich.table import Table
 
-CHAT_DIR = Path(__file__).resolve().parent / 'chat-history'
+from .paths import CHAT_DIR
 
 # USD per million tokens: (input, output, cache read). Approximate; check the
 # provider's pricing page. A cache read without a price is billed at 10% of input.
@@ -216,7 +215,7 @@ def print_tables(rows, by):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Summarise dcode session logs.')
+    parser = argparse.ArgumentParser(prog='dcode stats', description='Summarise dcode session logs.')
     parser.add_argument('--by', choices=('session', 'model'), default='session',
                         help='one row per session (default) or per model')
     parser.add_argument('--last', type=int, metavar='N', help='only the N most recent sessions')

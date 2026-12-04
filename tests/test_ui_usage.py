@@ -2,7 +2,7 @@
 # Run from the project root: python -m unittest
 import unittest
 
-import ui
+from dcode import ui
 
 DASH = '\u2013'
 

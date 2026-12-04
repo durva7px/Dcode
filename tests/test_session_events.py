@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import chatlog
+from dcode import chatlog
 from tests.test_agent_timing import FakeClock, FakeProvider, agent, reply, tool_call
 
 USAGE = {'prompt_tokens': 1000, 'completion_tokens': 50, 'cached_tokens': 800, 'reasoning_tokens': None}

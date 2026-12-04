@@ -1,14 +1,13 @@
 # Tests that agent.py feeds response and task timings into the chat log.
 # Run from the project root: python -m unittest
 import json
-import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import chatlog
+from dcode import agent, chatlog
 
 
 class FakeClock:
@@ -44,13 +43,6 @@ class FakeProvider:
 
     def tool_results(self, results):
         return [{'role': 'tool', 'id': id_, 'content': result} for id_, result, _ in results]
-
-
-# agent.py builds a real API client when it imports llm, so give it a fake llm module
-_fake_llm = types.ModuleType('llm')
-_fake_llm.provider = None
-with mock.patch.dict(sys.modules, {'llm': _fake_llm}):
-    import agent
 
 
 def reply(text='', tool_calls=()):
