@@ -10,3 +10,6 @@ chat-history/*
 
 # local backups
 *.bak
+
+# demo media stays local (dcode-demo.gif is already tracked for the README)
+/assets/
