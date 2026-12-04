@@ -1,9 +1,11 @@
 import json
+import time
 
 import ui
 from llm import provider
 from tools import TOOLS
 from context import reminder
+from chatlog import log as chatlog
 
 
 def new_conversation():
@@ -22,6 +24,7 @@ def run_tool(tool_call):
         return result, True
 
     ui.tool_call(name, args)
+    chatlog.tool(name, args)
     if name not in TOOLS:
         result = f"Error: unknown tool '{name}'"
         ui.tool_result(result, error=True)
@@ -39,8 +42,10 @@ def run_tool(tool_call):
 
 def run_turn(messages, totals):
     while True:
+        start = time.perf_counter()
         with ui.thinking():
             reply = provider.call(messages, reminder()["content"], on_retry=ui.retrying)
+        seconds = time.perf_counter() - start  # time to generate this response
         messages.append(reply.message)
 
         totals["requests"] += 1
@@ -49,6 +54,7 @@ def run_turn(messages, totals):
 
         if reply.text:
             ui.agent_message(reply.text)
+        chatlog.agent(reply.text, seconds)
         if reply.refused:
             ui.info("The model declined this request.")
         if reply.truncated:
@@ -96,6 +102,7 @@ def main():
                 ui.help_table()
             elif command == "/clear":
                 messages = new_conversation()
+                chatlog.new_session()
                 ui.info("Started a new conversation.")
             elif command == "/usage":
                 ui.session_usage(totals)
@@ -107,13 +114,17 @@ def main():
         # never ends up in the history the API sees next time
         checkpoint = len(messages)
         messages.append(provider.user_message(user_input))
+        chatlog.user(user_input)
         try:
             run_turn(messages, totals)
+            chatlog.task_end()
         except KeyboardInterrupt:
             del messages[checkpoint:]
+            chatlog.task_end('interrupted')
             ui.info("Interrupted. That turn was discarded.")
         except Exception as e:
             del messages[checkpoint:]
+            chatlog.task_end('failed')
             ui.error(f"{type(e).__name__}: {e}")
 
     ui.info("Bye!")

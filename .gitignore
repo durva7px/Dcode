@@ -3,3 +3,10 @@
 .venv/
 venv/
 __pycache__/
+
+# chat logs stay local; only the empty folder is tracked
+chat-history/*
+!chat-history/.gitkeep
+
+# local backups
+*.bak
